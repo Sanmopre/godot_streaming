@@ -7,6 +7,7 @@ extends SceneTree
 var failures := 0
 var checks := 0
 var quick := false
+var software := false # a CPU rasteriser (llvmpipe / lavapipe, SwiftShader): speed checks only report
 var gpu := false
 var headless := false
 var tmp := ""
@@ -25,6 +26,14 @@ func check(cond: bool, what: String) -> void:
 		print("  FAIL ", what)
 
 
+# A speed check: fails on a GPU, only reported on a software renderer (CI), where it measures the CPU rasteriser.
+func check_speed(cond: bool, what: String) -> void:
+	if software and not cond:
+		print("  info ", what, " (software renderer: not checked)")
+		return
+	check(cond, what)
+
+
 func frames(n: int) -> void:
 	for i in n:
 		await process_frame
@@ -40,6 +49,8 @@ func run() -> void:
 	quick = "quick" in OS.get_cmdline_user_args()
 	headless = DisplayServer.get_name() == "headless"
 	gpu = RenderingServer.get_rendering_device() != null
+	var adapter := RenderingServer.get_video_adapter_name().to_lower()
+	software = ["llvmpipe", "lavapipe", "softpipe", "swiftshader"].any(func(n: String) -> bool: return n in adapter)
 	tmp = OS.get_user_data_dir().path_join("stream_tests")
 	DirAccess.make_dir_recursive_absolute(tmp)
 	print("godot_streaming tests: %s, %s, FFmpeg %s" % [RenderingServer.get_video_adapter_name(),
@@ -421,8 +432,9 @@ func test_many(scene: Dictionary) -> void:
 	for i in specs.size():
 		var info := Streamer.inspect(tmp.path_join(specs[i][4]), 1000, 10.0)
 		var want: int = specs[i][2] * 2
-		check(info.width == specs[i][1].x and info.frames >= want * 0.85 and info.frames <= want * 1.1,
-				"%s: %dx%d, %d frames (~%d)" % [specs[i][4], info.width, info.height, info.frames, want])
+		check(info.width == specs[i][1].x and info.frames <= want * 1.1,
+				"%s: %dx%d, at most %d frames (%d)" % [specs[i][4], info.width, info.height, int(want * 1.1), info.frames])
+		check_speed(info.frames >= want * 0.85, "%s: %d frames (~%d)" % [specs[i][4], info.frames, want])
 
 
 func test_cycles(scene: Dictionary) -> void:
@@ -463,9 +475,9 @@ func test_cost(scene: Dictionary) -> void:
 			base.avg, base.max, with.avg, with.max, stats.encode_ms_avg, stats.encoder_name, stats.dropped_frames])
 	# Extra time per second, shared by the 60 captures of that second
 	var per_capture: float = (with.avg - base.avg) * (1000.0 / with.avg) / 60.0
-	check(per_capture < 1.5, "a 720p60 stream costs %.2f ms of main/render time per captured frame (GPU conversion + readback copy)" % per_capture)
+	check_speed(per_capture < 1.5, "a 720p60 stream costs %.2f ms of main/render time per captured frame (GPU conversion + readback copy)" % per_capture)
 	check(with.max < 50.0, "no stall: longest frame %.1f ms" % with.max)
-	check(stats.fps_encoded >= 55, "encodes at 60 fps (%.0f)" % stats.fps_encoded)
+	check_speed(stats.fps_encoded >= 55, "encodes at 60 fps (%.0f)" % stats.fps_encoded)
 
 
 func frame_stats(t: float) -> Dictionary:
