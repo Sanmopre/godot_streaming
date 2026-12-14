@@ -3,6 +3,10 @@
 #include <algorithm>
 #include <cctype>
 
+#ifndef _WIN32
+#include <dlfcn.h>
+#endif
+
 namespace gs {
 
 namespace {
@@ -89,6 +93,33 @@ bool is_hardware(Family f) {
 	}
 }
 
+namespace {
+
+// FFmpeg builds such as BtbN's load libva through implib-gen stubs, which abort the process (an assertion) instead of
+// failing when the library is missing. VAAPI and, on Linux, QSV (it opens a VAAPI device) are therefore only tried
+// when libva and libva-drm can be loaded.
+bool family_runtime_present(Family f) {
+#ifdef _WIN32
+	(void)f;
+	return true;
+#else
+	if (f != Family::VAAPI && f != Family::QSV)
+		return true;
+	static const bool libva = [] {
+		for (const char *name : {"libva.so.2", "libva-drm.so.2"}) {
+			void *h = dlopen(name, RTLD_NOW | RTLD_LOCAL);
+			if (!h)
+				return false;
+			dlclose(h);
+		}
+		return true;
+	}();
+	return libva;
+#endif
+}
+
+} // namespace
+
 std::vector<EncoderInfo> encoder_candidates(Codec codec) {
 	std::vector<std::string> names;
 	switch (codec) {
@@ -110,6 +141,8 @@ std::vector<EncoderInfo> encoder_candidates(Codec codec) {
 	std::vector<EncoderInfo> out;
 	for (const auto &n : names) {
 		const Family f = family_of(n);
+		if (!family_runtime_present(f))
+			continue;
 		out.push_back({n, codec, codec_label(codec), is_hardware(f), f});
 	}
 	return out;

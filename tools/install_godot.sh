@@ -12,7 +12,8 @@ case "$(uname -s)" in
 esac
 if [ ! -f "$BIN" ]; then
   curl -fsSL --retry 3 -o "$ZIP" "https://github.com/godotengine/godot-builds/releases/download/${TAG}/${ZIP}"
-  unzip -qo "$ZIP"
+  # Python, not unzip: Git Bash on the Windows runners has no unzip
+  "$(command -v python3 || command -v python)" -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(".")' "$ZIP"
   rm -f "$ZIP"
   chmod +x "$BIN" || true
 fi

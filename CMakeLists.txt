@@ -51,7 +51,7 @@ add_library(gs_core STATIC ${CORE_SOURCES})
 target_include_directories(gs_core PUBLIC src/core)
 target_link_libraries(gs_core PUBLIC ffmpeg)
 find_package(Threads REQUIRED)
-target_link_libraries(gs_core PUBLIC Threads::Threads)
+target_link_libraries(gs_core PUBLIC Threads::Threads ${CMAKE_DL_LIBS})
 
 if(MSVC)
   set(GS_WARNINGS /W3 /utf-8 /permissive- /Zc:__cplusplus /EHsc)
