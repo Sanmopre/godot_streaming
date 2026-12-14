@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="StreamSource" inherits="Node" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		Streams a camera or viewport with no code.
+	</brief_description>
+	<description>
+		Add it to a scene: it streams [member source] with [member settings] from ready (if [member autostart]) until it leaves the tree.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_output">
+			<return type="StreamOutput" />
+			<description>
+				The stream (null before the first start).
+			</description>
+		</method>
+		<method name="start">
+			<return type="int" />
+			<description>
+				Starts the stream.
+			</description>
+		</method>
+		<method name="stop">
+			<return type="void" />
+			<description>
+				Stops it.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="autostart" type="bool" setter="set_autostart" getter="get_autostart" default="true">
+			Starts on ready.
+		</member>
+		<member name="settings" type="StreamSettings" setter="set_settings" getter="get_settings">
+			The settings (null: the defaults).
+		</member>
+		<member name="source" type="NodePath" setter="set_source" getter="get_source" default="NodePath(&quot;&quot;)">
+			A [Camera3D] or [Viewport]. Empty: the parent if it is one, else this node's viewport (the window).
+		</member>
+	</members>
+</class>

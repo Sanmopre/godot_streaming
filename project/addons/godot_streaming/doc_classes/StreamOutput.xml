@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="StreamOutput" inherits="RefCounted" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		One running stream (made by Streamer.create_stream).
+	</brief_description>
+	<description>
+		Controls and stats of one stream. Settings are read when it starts; [method set_bitrate], [method request_keyframe], [method pause] and [method resume] act on a running stream without restarting it.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_encoder_name">
+			<return type="String" />
+			<description>
+				The FFmpeg encoder in use (after start).
+			</description>
+		</method>
+		<method name="get_id">
+			<return type="int" />
+			<description>
+				A number unique to this stream in the process.
+			</description>
+		</method>
+		<method name="get_output_size">
+			<return type="Vector2i" />
+			<description>
+				The picture size (after start).
+			</description>
+		</method>
+		<method name="get_sdp">
+			<return type="String" />
+			<description>
+				rtp:// outputs: the SDP for receivers (once connected).
+			</description>
+		</method>
+		<method name="get_settings">
+			<return type="StreamSettings" />
+			<description>
+				The settings.
+			</description>
+		</method>
+		<method name="get_source">
+			<return type="Object" />
+			<description>
+				The source.
+			</description>
+		</method>
+		<method name="get_source_viewport">
+			<return type="SubViewport" />
+			<description>
+				Camera sources: the stream's own viewport (null otherwise).
+			</description>
+		</method>
+		<method name="get_stats">
+			<return type="Dictionary" />
+			<description>
+				[code]running, paused, url, width, height, encoder_name, hardware, fps_captured, fps_encoded, frames_captured, frames_encoded, dropped_frames, dropped_packets, encode_ms_avg, bitrate_kbps_actual, bitrate_kbps_target, queue_depth, connected, reconnects, bytes_sent, uptime_s, gpu_capture, metadata_supported, error, encoder_notes[/code].
+			</description>
+		</method>
+		<method name="get_url">
+			<return type="String" />
+			<description>
+				The output URL.
+			</description>
+		</method>
+		<method name="is_paused">
+			<return type="bool" />
+			<description>
+				True while paused.
+			</description>
+		</method>
+		<method name="is_running">
+			<return type="bool" />
+			<description>
+				True between start and stop.
+			</description>
+		</method>
+		<method name="pause">
+			<return type="void" />
+			<description>
+				Stops capturing; the connection stays open.
+			</description>
+		</method>
+		<method name="request_keyframe">
+			<return type="void" />
+			<description>
+				The next frame is a keyframe (IDR).
+			</description>
+		</method>
+		<method name="resume">
+			<return type="void" />
+			<description>
+				Captures again, starting with a keyframe.
+			</description>
+		</method>
+		<method name="set_bitrate">
+			<return type="bool" />
+			<param index="0" name="kbps" type="int" />
+			<description>
+				New target bitrate: NVENC changes it in place; other encoders are reopened at the next frame (keyframe). False if not possible (not running, or a file with global headers on another encoder).
+			</description>
+		</method>
+		<method name="start">
+			<return type="int" />
+			<description>
+				Opens the encoder and starts the stream (the output opens on its own thread: listeners wait for a client, callers retry). Returns OK, or an error (also sent with [signal error]).
+			</description>
+		</method>
+		<method name="stop">
+			<return type="void" />
+			<description>
+				Flushes the encoder, finishes the output (file trailer) and stops. Waits for the network at most 3 s.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="frame_metadata_provider" type="Callable" setter="set_frame_metadata_provider" getter="get_frame_metadata_provider" default="Callable()">
+			Called with the capture number of each frame on the main thread; returns a [String], [PackedByteArray] or [Dictionary] (sent as JSON) that goes into that frame as an SEI "user data unregistered" message (UUID "godot_streaming1"): simulation time, camera pose... Encoders that write it: NVENC, libx264, libx265 (see [code]metadata_supported[/code] in the stats).
+		</member>
+	</members>
+	<signals>
+		<signal name="started">
+			<description>
+				The stream started.
+			</description>
+		</signal>
+		<signal name="stopped">
+			<description>
+				The stream stopped (stop, error, or its source was freed).
+			</description>
+		</signal>
+		<signal name="error">
+			<param index="0" name="message" type="String" />
+			<description>
+				The stream could not start, or failed (it stops).
+			</description>
+		</signal>
+		<signal name="warning">
+			<param index="0" name="message" type="String" />
+			<description>
+				Something to know that does not stop it (fallback encoder, an unreachable server being retried).
+			</description>
+		</signal>
+		<signal name="client_connected">
+			<param index="0" name="url" type="String" />
+			<description>
+				The output is open: a client connected to a listener, a server accepted the stream, a file was created.
+			</description>
+		</signal>
+		<signal name="client_disconnected">
+			<param index="0" name="url" type="String" />
+			<description>
+				The output closed (client gone, network error); listeners wait for the next client, callers reconnect.
+			</description>
+		</signal>
+	</signals>
+</class>

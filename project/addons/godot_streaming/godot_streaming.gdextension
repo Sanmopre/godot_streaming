@@ -1,0 +1,27 @@
+; godot_streaming: video streaming of viewports, cameras and textures (FFmpeg). Windows x64 and Linux x86_64.
+; The FFmpeg libraries below are the FFmpeg 8.1 ones (tools/fetch_ffmpeg.sh); they are copied with the extension
+; on export.
+[configuration]
+entry_symbol = "godot_streaming_init"
+compatibility_minimum = "4.4"
+reloadable = false
+
+[libraries]
+windows.x86_64 = "res://addons/godot_streaming/bin/godot_streaming.dll"
+linux.x86_64 = "res://addons/godot_streaming/bin/libgodot_streaming.so"
+
+[dependencies]
+windows.x86_64 = {
+	"res://addons/godot_streaming/bin/avcodec-62.dll": "",
+	"res://addons/godot_streaming/bin/avformat-62.dll": "",
+	"res://addons/godot_streaming/bin/avutil-60.dll": "",
+	"res://addons/godot_streaming/bin/swscale-9.dll": "",
+	"res://addons/godot_streaming/bin/swresample-6.dll": ""
+}
+linux.x86_64 = {
+	"res://addons/godot_streaming/bin/libavcodec.so.62": "",
+	"res://addons/godot_streaming/bin/libavformat.so.62": "",
+	"res://addons/godot_streaming/bin/libavutil.so.60": "",
+	"res://addons/godot_streaming/bin/libswscale.so.9": "",
+	"res://addons/godot_streaming/bin/libswresample.so.6": ""
+}

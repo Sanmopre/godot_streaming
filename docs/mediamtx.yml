@@ -1,0 +1,19 @@
+# MediaMTX (https://github.com/bluenviron/mediamtx, MIT): one stream in, any number of viewers out (RTSP, WebRTC in
+# the browser, HLS, SRT, RTMP). Run `mediamtx docs/mediamtx.yml` next to the game, then publish with
+#   StreamSettings.url = "rtsp://127.0.0.1:8554/game/cam1"                   (RTSP, over TCP by default)
+#   StreamSettings.url = "whip+http://127.0.0.1:8889/game/cam1/whip"         (WebRTC / WHIP, FFmpeg 8+)
+# and watch with
+#   ffplay -fflags nobuffer -flags low_delay rtsp://127.0.0.1:8554/game/cam1
+#   a browser: http://127.0.0.1:8889/game/cam1        (WebRTC: H.264 without B-frames, the default here)
+logLevel: info
+rtsp: yes
+rtspAddress: :8554
+webrtc: yes
+webrtcAddress: :8889
+hls: yes
+hlsAddress: :8888
+srt: yes
+srtAddress: :8890
+paths:
+  # Any path can be published to; readers wait for it
+  all_others:

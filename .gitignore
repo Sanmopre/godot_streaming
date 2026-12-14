@@ -1,0 +1,9 @@
+# Build output
+/build/
+/project/addons/godot_streaming/bin/
+# FFmpeg (tools/fetch_ffmpeg.sh)
+/third_party/
+# Godot
+/project/.godot/
+*.uid.import
+__pycache__/

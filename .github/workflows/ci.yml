@@ -1,0 +1,111 @@
+# Builds godot_streaming on Windows x64 and Linux x86_64, runs the C++ unit tests and the Godot tests, and uploads
+# the addon (with FFmpeg's libraries). A tag also publishes a GitHub Release with the addon zip.
+name: ci
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["*"]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: "4.7.2"
+  FFMPEG_VERSION: "8.1"
+
+jobs:
+  build:
+    name: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            platform: windows
+          - os: ubuntu-22.04
+            platform: linux
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          # ninja; xvfb + Mesa (lavapipe Vulkan, llvmpipe OpenGL) for the windowed Godot tests on a GPU-less runner
+          sudo apt-get install -y ninja-build xvfb mesa-vulkan-drivers libvulkan1 libgl1 libglx-mesa0 libegl1 \
+            libxcursor1 libxinerama1 libxrandr2 libxi6 libasound2 libpulse0 libfontconfig1
+
+      - uses: actions/cache@v4
+        with:
+          path: third_party/ffmpeg
+          key: ffmpeg-${{ runner.os }}-${{ env.FFMPEG_VERSION }}-${{ hashFiles('tools/fetch_ffmpeg.sh') }}
+      - name: FFmpeg ${{ env.FFMPEG_VERSION }} (LGPL, shared)
+        run: tools/fetch_ffmpeg.sh "$FFMPEG_VERSION"
+
+      - name: Build (Windows, MSVC)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: call build.bat
+      - name: Build (Linux, GCC)
+        if: runner.os == 'Linux'
+        run: ./build.sh
+
+      - name: C++ unit tests (encoders, muxers, UDP / RTP / SRT loopback)
+        run: |
+          cd build
+          if [ -f gs_unit_tests.exe ]; then ./gs_unit_tests.exe; else ./gs_unit_tests; fi
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/godot
+          key: godot-${{ env.GODOT_VERSION }}-${{ runner.os }}
+      - name: Godot ${{ env.GODOT_VERSION }}
+        run: tools/install_godot.sh "$GODOT_VERSION" "$RUNNER_TEMP/godot"
+
+      - name: Godot tests, headless (API, encoders, errors)
+        run: tools/run_godot_tests.sh --headless
+
+      - name: Godot tests, Vulkan (lavapipe) under Xvfb
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1280x720x24" tools/run_godot_tests.sh --rendering-driver vulkan -- quick
+
+      - name: Godot tests, OpenGL (CPU fallback) under Xvfb
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1280x720x24" tools/run_godot_tests.sh --rendering-driver opengl3 -- quick
+
+      - name: Package the addon
+        run: |
+          mkdir -p dist/addons
+          cp -r project/addons/godot_streaming dist/addons/
+          cp LICENSE THIRD_PARTY_NOTICES.txt README.md dist/addons/godot_streaming/
+          cp third_party/ffmpeg/LICENSE.txt dist/addons/godot_streaming/FFMPEG_LICENSE.txt
+          find dist -name "*.pdb" -delete
+          cd dist && python -c "import shutil; shutil.make_archive('godot_streaming-${{ matrix.platform }}-x64', 'zip', '.', 'addons')"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: godot_streaming-${{ matrix.platform }}-x64
+          path: dist/*.zip
+          retention-days: 14
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.zip -R "$GITHUB_REPOSITORY" --title "godot_streaming $GITHUB_REF_NAME" --generate-notes

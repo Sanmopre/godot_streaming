@@ -1,0 +1,25 @@
+godot_streaming ships, next to its own library (Apache-2.0, see LICENSE), the shared libraries of FFmpeg and,
+built into them, the libraries listed below. They are dynamically linked and can be replaced by the user (e.g. by
+an FFmpeg build of their own in addons/godot_streaming/bin).
+
+FFmpeg (libavcodec, libavformat, libavutil, libswscale, libswresample)
+  LGPL-2.1-or-later. https://ffmpeg.org  Source: https://github.com/FFmpeg/FFmpeg
+  The build used: BtbN FFmpeg-Builds "lgpl-shared" (https://github.com/BtbN/FFmpeg-Builds), configured without
+  --enable-gpl and --enable-nonfree. The exact version is in third_party/ffmpeg/VERSION.txt of a build, and the
+  build's own licence text is shipped as FFMPEG_LICENSE.txt in the release zip.
+
+Libraries inside that FFmpeg build that this plugin can use:
+  libsrt (SRT protocol)                         MPL-2.0         https://github.com/Haivision/srt
+  OpenH264 (software H.264)                     BSD-2-Clause    https://github.com/cisco/openh264
+    Note: the H.264 patent licence Cisco grants covers its own prebuilt binaries only.
+  SVT-AV1 (software AV1)                        BSD-3-Clause-Clear + AOM patent licence  https://gitlab.com/AOMediaCodec/SVT-AV1
+  libaom (software AV1)                         BSD-2-Clause + AOM patent licence        https://aomedia.googlesource.com/aom
+  nv-codec-headers (NVENC; the driver is loaded at run time)  MIT  https://github.com/FFmpeg/nv-codec-headers
+  AMF headers (AMD)                             MIT             https://github.com/GPUOpen-LibrariesAndSDKs/AMF
+  oneVPL / libvpl (Intel Quick Sync)            MIT             https://github.com/intel/libvpl
+  libva (VAAPI, Linux)                          MIT             https://github.com/intel/libva
+  OpenSSL / GnuTLS (TLS for https, rtmps, srt encryption) per the FFmpeg build
+
+godot-cpp (built into the extension)            MIT             https://github.com/godotengine/godot-cpp
+
+Not included: libx264 and libx265 (GPL). Hardware encoders: the codec patent licences are the GPU vendor's.

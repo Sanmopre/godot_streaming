@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="StreamSettings" inherits="Resource" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		Settings of a stream: output, codec and encoder, capture, and the render of camera sources.
+	</brief_description>
+	<description>
+		Everything about one stream. Defaults: fast and good quality with no tuning (H.264 on the best working encoder, low-latency tuning, no B-frames, 2 s GOP, bitrate from the size and frame rate). Save it as a .tres to reuse it.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="b_frames" type="int" setter="set_b_frames" getter="get_b_frames" default="0">
+			B-frames (add latency).
+		</member>
+		<member name="bitrate_kbps" type="int" setter="set_bitrate_kbps" getter="get_bitrate_kbps" default="0">
+			Target bitrate. 0: width x height x fps x 0.07 bits for H.264 (1080p60: 8.7 Mbit/s), less for HEVC / AV1.
+		</member>
+		<member name="burn_in_frame_counter" type="bool" setter="set_burn_in_frame_counter" getter="get_burn_in_frame_counter" default="false">
+			Writes the capture counter as 32 black / white squares in the top-left corner (latency measurement, frame accounting).
+		</member>
+		<member name="codec" type="int" setter="set_codec" getter="get_codec" default="0">
+			[constant CODEC_AUTO] (H.264, else HEVC, AV1, MJPEG), [constant CODEC_H264], [constant CODEC_HEVC], [constant CODEC_AV1], [constant CODEC_MJPEG].
+		</member>
+		<member name="copy_camera_effects" type="bool" setter="set_copy_camera_effects" getter="get_copy_camera_effects" default="true">
+			Camera sources: the stream's camera takes the source camera's environment, attributes and compositor.
+		</member>
+		<member name="encoder_name" type="String" setter="set_encoder_name" getter="get_encoder_name" default="&quot;&quot;">
+			A given FFmpeg encoder (h264_nvenc, libopenh264...). "": the best working one.
+		</member>
+		<member name="encoder_pref" type="int" setter="set_encoder_pref" getter="get_encoder_pref" default="0">
+			[constant ENCODER_AUTO], [constant ENCODER_HARDWARE_ONLY], [constant ENCODER_SOFTWARE_ONLY].
+		</member>
+		<member name="environment_override" type="Environment" setter="set_environment_override" getter="get_environment_override">
+			Camera sources: an environment of their own (e.g. cheaper effects).
+		</member>
+		<member name="extra_options" type="Dictionary" setter="set_extra_options" getter="get_extra_options" default="{}">
+			Raw encoder AVOptions, e.g. [code]{"preset": "p2", "spatial-aq": "1"}[/code]. An option the encoder lacks makes [method StreamOutput.start] fail.
+		</member>
+		<member name="flip_vertical" type="bool" setter="set_flip_vertical" getter="get_flip_vertical" default="false">
+			Flips the picture.
+		</member>
+		<member name="format" type="String" setter="set_format" getter="get_format" default="&quot;&quot;">
+			The FFmpeg muxer, if not the one the URL implies.
+		</member>
+		<member name="fps" type="int" setter="set_fps" getter="get_fps" default="30">
+			Stream frames per second, independent of the game's frame rate.
+		</member>
+		<member name="full_range" type="bool" setter="set_full_range" getter="get_full_range" default="false">
+			Full-range YUV (0-255) instead of limited (16-235).
+		</member>
+		<member name="gop_seconds" type="float" setter="set_gop_seconds" getter="get_gop_seconds" default="2.0">
+			Keyframe interval: a viewer joining waits this long at most.
+		</member>
+		<member name="intra_refresh" type="bool" setter="set_intra_refresh" getter="get_intra_refresh" default="false">
+			Rolling intra refresh instead of periodic keyframes (where the encoder has it).
+		</member>
+		<member name="max_bitrate_kbps" type="int" setter="set_max_bitrate_kbps" getter="get_max_bitrate_kbps" default="0">
+			Peak bitrate (VBR). 0: 1.5 x the target.
+		</member>
+		<member name="msaa_3d" type="int" setter="set_msaa_3d" getter="get_msaa_3d" default="0">
+			Camera sources: MSAA of the stream's viewport.
+		</member>
+		<member name="output_options" type="Dictionary" setter="set_output_options" getter="get_output_options" default="{}">
+			Protocol and muxer AVOptions, e.g. [code]{"rtsp_transport": "udp"}[/code].
+		</member>
+		<member name="profile" type="String" setter="set_profile" getter="get_profile" default="&quot;&quot;">
+			Codec profile ("" = high for H.264).
+		</member>
+		<member name="qp" type="int" setter="set_qp" getter="get_qp" default="23">
+			Quantiser for CQP.
+		</member>
+		<member name="quality_mode" type="int" setter="set_quality_mode" getter="get_quality_mode" default="0">
+			Preset bundle per encoder family: [constant QUALITY_FAST_GOOD], [constant QUALITY_ULTRA_LOW_LATENCY] (CBR, one-frame buffer, intra refresh, slices), [constant QUALITY_HIGH_QUALITY] (slower presets, B-frames allowed), [constant QUALITY_LOW_BANDWIDTH].
+		</member>
+		<member name="rate_control" type="int" setter="set_rate_control" getter="get_rate_control" default="0">
+			[constant RATE_CONTROL_AUTO] (VBR; CBR for ultra low latency and low bandwidth), CBR, VBR, CQP ([member qp]).
+		</member>
+		<member name="render_scale" type="float" setter="set_render_scale" getter="get_render_scale" default="1.0">
+			Camera sources: the 3D render scale of the stream's viewport.
+		</member>
+		<member name="screen_space_aa" type="int" setter="set_screen_space_aa" getter="get_screen_space_aa" default="0">
+			Camera sources: screen-space AA of the stream's viewport.
+		</member>
+		<member name="sdp_path" type="String" setter="set_sdp_path" getter="get_sdp_path" default="&quot;&quot;">
+			rtp:// outputs: where to write the SDP receivers need (also [method StreamOutput.get_sdp]).
+		</member>
+		<member name="size" type="Vector2i" setter="set_size" getter="get_size" default="Vector2i(0, 0)">
+			The picture size (even). Zero: the source's size when the stream starts. The source is scaled to it on the GPU.
+		</member>
+		<member name="slices" type="int" setter="set_slices" getter="get_slices" default="0">
+			Slices per frame (0: encoder default; 4 with ultra low latency).
+		</member>
+		<member name="source_color_space" type="int" setter="set_source_color_space" getter="get_source_color_space" default="0">
+			[constant COLOR_SPACE_AUTO] (float textures are linear), [constant COLOR_SPACE_SRGB], [constant COLOR_SPACE_LINEAR] (sRGB curve applied before YUV).
+		</member>
+		<member name="url" type="String" setter="set_url" getter="get_url" default="&quot;srt://0.0.0.0:9000?mode=listener&quot;">
+			Where the stream goes; the protocol picks the container. [code]srt://host:port?mode=listener|caller[/code], [code]udp://239.0.0.1:5000[/code] (MPEG-TS, multicast), [code]rtp://host:port[/code] (see [member sdp_path]), [code]rtsp://server:8554/path[/code] (publishes to an RTSP server such as MediaMTX), [code]rtmp://...[/code], [code]whip+http://server:8889/path/whip[/code] (WebRTC), or a file: [code]user://rec.mkv[/code], [code].mp4[/code], [code].ts[/code].
+		</member>
+		<member name="use_taa" type="bool" setter="set_use_taa" getter="get_use_taa" default="false">
+			Camera sources: TAA in the stream's viewport.
+		</member>
+	</members>
+	<constants>
+		<constant name="CODEC_AUTO" value="0" enum="Codec">
+			H.264 if an encoder works, else HEVC, AV1, MJPEG.
+		</constant>
+		<constant name="CODEC_H264" value="1" enum="Codec">
+			H.264 / AVC.
+		</constant>
+		<constant name="CODEC_HEVC" value="2" enum="Codec">
+			H.265 / HEVC.
+		</constant>
+		<constant name="CODEC_AV1" value="3" enum="Codec">
+			AV1.
+		</constant>
+		<constant name="CODEC_MJPEG" value="4" enum="Codec">
+			Motion JPEG (always available).
+		</constant>
+		<constant name="QUALITY_FAST_GOOD" value="0" enum="QualityMode">
+			Default: low latency and good quality.
+		</constant>
+		<constant name="QUALITY_ULTRA_LOW_LATENCY" value="1" enum="QualityMode">
+			Lowest latency: CBR, one-frame buffer, intra refresh, slices.
+		</constant>
+		<constant name="QUALITY_HIGH_QUALITY" value="2" enum="QualityMode">
+			Recording / review.
+		</constant>
+		<constant name="QUALITY_LOW_BANDWIDTH" value="3" enum="QualityMode">
+			Constrained links.
+		</constant>
+		<constant name="RATE_CONTROL_AUTO" value="0" enum="RateControl">
+			Per quality mode.
+		</constant>
+		<constant name="RATE_CONTROL_CBR" value="1" enum="RateControl">
+			Constant bitrate.
+		</constant>
+		<constant name="RATE_CONTROL_VBR" value="2" enum="RateControl">
+			Variable bitrate.
+		</constant>
+		<constant name="RATE_CONTROL_CQP" value="3" enum="RateControl">
+			Constant quantiser.
+		</constant>
+		<constant name="ENCODER_AUTO" value="0" enum="EncoderPref">
+			Hardware first, then software.
+		</constant>
+		<constant name="ENCODER_HARDWARE_ONLY" value="1" enum="EncoderPref">
+			Hardware encoders only.
+		</constant>
+		<constant name="ENCODER_SOFTWARE_ONLY" value="2" enum="EncoderPref">
+			Software encoders only.
+		</constant>
+		<constant name="COLOR_SPACE_AUTO" value="0" enum="SourceColorSpace">
+			From the texture format.
+		</constant>
+		<constant name="COLOR_SPACE_SRGB" value="1" enum="SourceColorSpace">
+			sRGB-encoded values (Godot's default viewports).
+		</constant>
+		<constant name="COLOR_SPACE_LINEAR" value="2" enum="SourceColorSpace">
+			Linear values (HDR viewports).
+		</constant>
+	</constants>
+</class>

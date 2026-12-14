@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="Streamer" inherits="Object" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		Makes and drives video streams of viewports, cameras and textures (engine singleton).
+	</brief_description>
+	<description>
+		The [code]Streamer[/code] singleton (registered by the godot_streaming extension: no autoload) creates streams. Each stream captures its source on the GPU, converts it to YUV 4:2:0 there, reads it back asynchronously and encodes it with FFmpeg (hardware encoder when there is one: NVENC, Quick Sync, AMF, VAAPI, Media Foundation; software otherwise) on threads of its own, then sends it (SRT, UDP, RTP, RTSP, RTMP, WHIP) or records it (.mkv, .mp4, .ts). A slow network or encoder drops stream frames, never game frames.
+[codeblock]
+var s := Streamer.create_stream(get_tree().root)   # the window, default settings (SRT listener on port 9000)
+s.start()
+[/codeblock]
+Scripts that must run without the extension should not name its classes: use [code]Engine.has_singleton("Streamer")[/code] and [code]Engine.get_singleton("Streamer")[/code].
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="create_stream">
+			<return type="StreamOutput" />
+			<param index="0" name="source" type="Object" />
+			<param index="1" name="settings" type="StreamSettings" default="null" />
+			<description>
+				A new stream of [param source]: a [Viewport] (the window, a [SubViewport]), a [Camera3D] (rendered in a [SubViewport] the stream owns, at the settings' size, following the camera every frame) or a [Texture2D]. [param settings] null: the defaults. Call [method StreamOutput.start] to start it.
+			</description>
+		</method>
+		<method name="get_available_encoders">
+			<return type="Dictionary[]" />
+			<description>
+				The encoders that work on this machine: [code]{codec, name, hardware}[/code], best first per codec. The first call opens each candidate with a test frame (about half a second).
+			</description>
+		</method>
+		<method name="get_default_encoder">
+			<return type="String" />
+			<param index="0" name="codec" type="int" />
+			<description>
+				The encoder [constant StreamSettings.CODEC_AUTO] or a given codec uses ("" if none works).
+			</description>
+		</method>
+		<method name="get_ffmpeg_version">
+			<return type="String" />
+			<description>
+				The version of the FFmpeg libraries in use.
+			</description>
+		</method>
+		<method name="get_protocols">
+			<return type="PackedStringArray" />
+			<description>
+				The output protocols of the FFmpeg in use (file, udp, tcp, srt, rtmp...).
+			</description>
+		</method>
+		<method name="get_streams">
+			<return type="StreamOutput[]" />
+			<description>
+				The running streams.
+			</description>
+		</method>
+		<method name="inspect">
+			<return type="Dictionary" />
+			<param index="0" name="url" type="String" />
+			<param index="1" name="max_frames" type="int" default="60" />
+			<param index="2" name="timeout_s" type="float" default="5.0" />
+			<param index="3" name="image_frame" type="int" default="-1" />
+			<description>
+				Reads a recording or a live stream back (the receiver side; blocking: use a [Thread] for live sources): [code]error[/code] ("" if fine), [code]format, codec, width, height, frames, keyframes, fps, duration_s, pix_fmt, color_range[/code], [code]metadata[/code] (the SEI user data this plugin writes, [PackedByteArray] each), [code]metadata_frames[/code], and [code]image[/code] (an [Image] of frame [param image_frame], -1 the last one decoded).
+			</description>
+		</method>
+		<method name="is_codec_supported">
+			<return type="bool" />
+			<param index="0" name="codec" type="int" />
+			<description>
+				True if an encoder of [param codec] works here.
+			</description>
+		</method>
+		<method name="is_gpu_capture">
+			<return type="bool" />
+			<description>
+				True with Forward+ / Mobile (GPU conversion, asynchronous readback). False with Compatibility: frames are read synchronously and converted on the encoder thread.
+			</description>
+		</method>
+		<method name="stop_all">
+			<return type="void" />
+			<description>
+				Stops every stream (also done when the scene tree ends).
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="ffmpeg_log_level" type="int" setter="set_ffmpeg_log_level" getter="get_ffmpeg_log_level" default="16">
+			FFmpeg's log level (AV_LOG_*: 16 errors, 24 warnings, 32 info). Its messages go to the verbose output (--verbose).
+		</member>
+		<member name="nvenc_session_limit" type="int" setter="set_nvenc_session_limit" getter="get_nvenc_session_limit" default="8">
+			NVENC sessions this process uses at most (GeForce cards allow few); further streams take the next encoder. 0: no limit.
+		</member>
+	</members>
+</class>
