@@ -22,7 +22,13 @@ trap 'rm -rf "$TMP"' EXIT
 URL="https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/${NAME}.${EXT}"
 echo "Downloading $URL"
 curl -fsSL --retry 3 -o "$TMP/ffmpeg.$EXT" "$URL"
-if [ "$EXT" = zip ]; then unzip -q "$TMP/ffmpeg.$EXT" -d "$TMP"; else tar -xJf "$TMP/ffmpeg.$EXT" -C "$TMP"; fi
+if [ "$EXT" = zip ]; then
+  # Python rather than unzip: Git Bash on the GitHub runners has no unzip
+  PY="$(command -v python3 || command -v python)"
+  "$PY" -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "$TMP/ffmpeg.$EXT" "$TMP"
+else
+  tar -xJf "$TMP/ffmpeg.$EXT" -C "$TMP"
+fi
 rm -rf "$DEST"
 mkdir -p "$(dirname "$DEST")"
 mv "$TMP/$NAME" "$DEST"

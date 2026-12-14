@@ -85,12 +85,21 @@ if(WIN32)
 else()
   # FFmpeg's libraries next to the extension, in the addon and in an export
   set_target_properties(godot_streaming PROPERTIES BUILD_RPATH "$ORIGIN" INSTALL_RPATH "$ORIGIN" BUILD_WITH_INSTALL_RPATH ON)
+  # DT_RPATH, not DT_RUNPATH: the loader also uses an RPATH for the libraries' own dependencies (libavcodec needs
+  # libswresample next to it); a RUNPATH applies only to this library's direct ones
+  target_link_options(godot_streaming PRIVATE -Wl,--disable-new-dtags)
   target_link_options(godot_streaming PRIVATE -Wl,--no-undefined)
 endif()
 
 add_custom_command(TARGET godot_streaming POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E make_directory "${ADDON_BIN}"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:godot_streaming>" "${ADDON_BIN}/")
+# The licences go along with the libraries (FFmpeg is LGPL: its licence and version must ship with it)
+add_custom_command(TARGET godot_streaming POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/LICENSE" "${ADDON_BIN}/godot_streaming.LICENSE.txt"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/THIRD_PARTY_NOTICES.txt" "${ADDON_BIN}/THIRD_PARTY_NOTICES.txt"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${FFMPEG_DIR}/LICENSE.txt" "${ADDON_BIN}/ffmpeg.LICENSE.txt"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${FFMPEG_DIR}/VERSION.txt" "${ADDON_BIN}/ffmpeg.VERSION.txt")
 foreach(lib ${FFMPEG_RUNTIME})
   get_filename_component(name "${lib}" NAME)
   add_custom_command(TARGET godot_streaming POST_BUILD
@@ -109,6 +118,7 @@ if(GODOT_STREAMING_TESTS)
     endforeach()
   else()
     set_target_properties(gs_unit_tests PROPERTIES BUILD_RPATH "${FFMPEG_DIR}/lib")
+    target_link_options(gs_unit_tests PRIVATE -Wl,--disable-new-dtags)
   endif()
   add_test(NAME unit COMMAND gs_unit_tests WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 endif()
