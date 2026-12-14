@@ -28,11 +28,14 @@ struct GpuStream {
 	bool auto_color_space = true;
 	RID format_checked; // the texture whose format was looked at last
 	bool linear_source = false;
-	static constexpr int kBuffers = 3;
+	// Readbacks complete a few frames later (Godot's frame queue, more when the GPU is the bottleneck): enough
+	// buffers for a capture every frame. NV12 1080p: 3 MB each.
+	static constexpr int kBuffers = 6;
 	RID buffers[kBuffers];
 	RID uniform_sets[kBuffers];
 	RID set_texture[kBuffers]; // the RD texture each uniform set was made for
-	bool busy[kBuffers] = {false, false, false};
+	bool busy[kBuffers] = {};
+	std::atomic<uint64_t> dropped{0}; // captures with every buffer still in flight
 	struct Pending {
 		int64_t capture_us = 0;
 		uint64_t frame_id = 0;
@@ -48,6 +51,8 @@ class Streamer : public Object {
 
 public:
 	static Streamer *get_singleton() { return _singleton; }
+	// Captures of a stream dropped on the render thread (every readback buffer still in flight).
+	uint64_t gpu_dropped(int id);
 	Streamer();
 	~Streamer() override;
 

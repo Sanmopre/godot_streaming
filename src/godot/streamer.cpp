@@ -590,6 +590,12 @@ std::string Streamer::_metadata_for(StreamOutput *s, uint64_t frame_id) {
 	return {};
 }
 
+uint64_t Streamer::gpu_dropped(int id) {
+	std::lock_guard<std::mutex> lock(_gpu_mutex);
+	auto it = _gpu.find(id);
+	return it != _gpu.end() ? it->second->dropped.load() : 0;
+}
+
 void Streamer::_capture(StreamOutput *s, int64_t now) {
 	const Ref<Texture2D> tex = s->_source_texture();
 	if (tex.is_null()) {
@@ -702,8 +708,10 @@ void Streamer::_rt_capture(int id, RID texture, int64_t capture_us, int64_t fram
 			break;
 		}
 	}
-	if (index < 0)
-		return; // every buffer still in flight: this frame is dropped
+	if (index < 0) {
+		g->dropped++; // every buffer still in flight: this frame is dropped
+		return;
+	}
 	if (!g->buffers[index].is_valid())
 		g->buffers[index] = rd->storage_buffer_create(g->buffer_size);
 	uint32_t flags = g->flags;

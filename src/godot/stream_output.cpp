@@ -117,7 +117,8 @@ Dictionary StreamOutput::get_stats() const {
 	d["metadata_supported"] = _pipeline->supports_metadata();
 	d["fps_encoded"] = s.fps_encoded;
 	d["frames_encoded"] = int64_t(s.frames_encoded);
-	d["dropped_frames"] = int64_t(s.dropped_frames + _frames_skipped);
+	const uint64_t gpu_dropped = Streamer::get_singleton() != nullptr ? Streamer::get_singleton()->gpu_dropped(_id) : 0;
+	d["dropped_frames"] = int64_t(s.dropped_frames + _frames_skipped + gpu_dropped);
 	d["dropped_packets"] = int64_t(s.dropped_packets);
 	d["encode_ms_avg"] = s.encode_ms_avg;
 	d["bitrate_kbps_actual"] = s.bitrate_kbps_actual;
