@@ -41,6 +41,8 @@ public:
 	String get_sdp() const;
 	void set_frame_metadata_provider(const Callable &c) { _metadata_provider = c; }
 	Callable get_frame_metadata_provider() const { return _metadata_provider; }
+	void set_frame_klv_provider(const Callable &c) { _klv_provider = c; }
+	Callable get_frame_klv_provider() const { return _klv_provider; }
 	int get_id() const { return _id; }
 
 protected:
@@ -55,6 +57,7 @@ private:
 	ObjectID _source;
 	Ref<StreamSettings> _settings;
 	Callable _metadata_provider;
+	Callable _klv_provider;
 
 	// Owned viewport (Camera3D sources)
 	SubViewport *_viewport = nullptr;

@@ -60,7 +60,7 @@ Scripts that must run without the extension should not name its classes: use [co
 			<param index="2" name="timeout_s" type="float" default="5.0" />
 			<param index="3" name="image_frame" type="int" default="-1" />
 			<description>
-				Reads a recording or a live stream back (the receiver side; blocking: use a [Thread] for live sources): [code]error[/code] ("" if fine), [code]format, codec, width, height, frames, keyframes, fps, duration_s, pix_fmt, color_range[/code], [code]metadata[/code] (the SEI user data this plugin writes, [PackedByteArray] each), [code]metadata_frames[/code], and [code]image[/code] (an [Image] of frame [param image_frame], -1 the last one decoded).
+				Reads a recording or a live stream back (the receiver side; blocking: use a [Thread] for live sources): [code]error[/code] ("" if fine), [code]format, codec, width, height, frames, keyframes, fps, duration_s, pix_fmt, color_range[/code], [code]metadata[/code] (the SEI user data this plugin writes, [PackedByteArray] each), [code]metadata_frames[/code], [code]klv_stream[/code] (the container has a KLV data stream), [code]klv[/code] (its packets, [PackedByteArray] each), [code]klv_frames[/code] (the frame each belongs to, by time stamp; -1 none), and [code]image[/code] (an [Image] of frame [param image_frame], -1 the last one decoded).
 			</description>
 		</method>
 		<method name="is_codec_supported">

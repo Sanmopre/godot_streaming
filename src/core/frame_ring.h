@@ -32,6 +32,7 @@ struct Frame {
 	uint64_t frame_id = 0;    // capture counter
 	bool keyframe = false;    // force a keyframe
 	std::string metadata;     // user data for an SEI message ("" = none)
+	std::string klv;          // KLV packet for the container's KLV stream ("" = none, see StreamConfig::klv)
 };
 
 class FrameRing {

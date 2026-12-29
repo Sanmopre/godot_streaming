@@ -277,11 +277,21 @@ func test_window() -> void:
 	if Streamer.is_codec_supported(StreamSettings.CODEC_HEVC):
 		st.codec = StreamSettings.CODEC_HEVC
 	var out: StreamOutput = Streamer.create_stream(root, st)
+	# A KLV packet per frame, of every length
+	var packet := func(frame_id: int) -> PackedByteArray:
+		var bytes := PackedByteArray([frame_id])
+		bytes.resize(100 + frame_id * 3)
+		return bytes
+	out.frame_klv_provider = packet
 	check(out.start() == OK, "starts (%s, window %s -> %s)" % [out.get_encoder_name(), root.size, out.get_output_size()])
 	await run_for(out, 1.5)
 	out.stop()
 	var info := Streamer.inspect(path, 1000, 10.0, 10)
 	check(str(info.error).is_empty() and info.frames >= 38, "%d frames, %s %dx%d" % [info.frames, info.codec, info.width, info.height])
+	var same: bool = info.klv_stream and info.klv.size() == info.frames
+	for i in info.klv.size():
+		same = same and info.klv[i] == packet.call(info.klv[i][0]) and info.klv_frames[i] == i
+	check(same, "KLV from frame_klv_provider: a packet per frame, each with its frame's time (%d)" % info.klv.size())
 	var tl := colour_at(info, 100, 60); var br := colour_at(info, 540, 300)
 	check(near(tl, Color.RED, 0.08) and near(br, Color.WHITE, 0.08), "window scaled to 640x360: red top left, white bottom right (%s, %s)" % [fmt(tl), fmt(br)])
 

@@ -115,6 +115,7 @@ Dictionary StreamOutput::get_stats() const {
 	d["encoder_name"] = String(_pipeline->encoder_name().c_str());
 	d["hardware"] = _pipeline->encoder_hardware();
 	d["metadata_supported"] = _pipeline->supports_metadata();
+	d["klv"] = _pipeline->klv();
 	d["fps_encoded"] = s.fps_encoded;
 	d["frames_encoded"] = int64_t(s.frames_encoded);
 	const uint64_t gpu_dropped = Streamer::get_singleton() != nullptr ? Streamer::get_singleton()->gpu_dropped(_id) : 0;
@@ -153,6 +154,9 @@ void StreamOutput::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_frame_metadata_provider", "provider"), &StreamOutput::set_frame_metadata_provider);
 	ClassDB::bind_method(D_METHOD("get_frame_metadata_provider"), &StreamOutput::get_frame_metadata_provider);
 	ADD_PROPERTY(PropertyInfo(Variant::CALLABLE, "frame_metadata_provider"), "set_frame_metadata_provider", "get_frame_metadata_provider");
+	ClassDB::bind_method(D_METHOD("set_frame_klv_provider", "provider"), &StreamOutput::set_frame_klv_provider);
+	ClassDB::bind_method(D_METHOD("get_frame_klv_provider"), &StreamOutput::get_frame_klv_provider);
+	ADD_PROPERTY(PropertyInfo(Variant::CALLABLE, "frame_klv_provider"), "set_frame_klv_provider", "get_frame_klv_provider");
 
 	ADD_SIGNAL(MethodInfo("started"));
 	ADD_SIGNAL(MethodInfo("stopped"));
