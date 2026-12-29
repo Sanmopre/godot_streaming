@@ -41,6 +41,7 @@ struct GpuStream {
 		uint64_t frame_id = 0;
 		bool keyframe = false;
 		std::string metadata;
+		std::string klv;
 	} pending[kBuffers];
 	bool released = false;
 };
@@ -87,13 +88,14 @@ protected:
 private:
 	void _ensure_helper(Node *near);
 	void _capture(StreamOutput *s, int64_t now_us);
-	void _capture_cpu(StreamOutput *s, const Ref<Texture2D> &tex, int64_t now_us, uint64_t frame_id, bool key, const std::string &meta);
+	void _capture_cpu(StreamOutput *s, const Ref<Texture2D> &tex, int64_t now_us, uint64_t frame_id, bool key, const std::string &meta, const PackedByteArray &klv);
 	void _sync_camera(StreamOutput *s);
 	void _poll_events(StreamOutput *s);
 	std::string _metadata_for(StreamOutput *s, uint64_t frame_id);
+	PackedByteArray _klv_for(StreamOutput *s, uint64_t frame_id);
 
 	// Render thread
-	void _rt_capture(int id, RID texture, int64_t capture_us, int64_t frame_id, bool key, const PackedByteArray &metadata);
+	void _rt_capture(int id, RID texture, int64_t capture_us, int64_t frame_id, bool key, const PackedByteArray &metadata, const PackedByteArray &klv);
 	void _rt_readback(const PackedByteArray &data, int id, int index);
 	void _rt_release(int id);
 	void _rt_free_shared();

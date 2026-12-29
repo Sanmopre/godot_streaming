@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -32,6 +33,8 @@ void sleep_ms(int ms) {
 	std::this_thread::sleep_for(std::chrono::milliseconds(ms));
 }
 
+constexpr size_t kMaxKlv = 65000; // the PES packet's length field has 16 bits
+
 } // namespace
 
 Pipeline::~Pipeline() {
@@ -48,6 +51,8 @@ std::string Pipeline::start(const StreamConfig &cfg, const std::vector<EncoderIn
 	if (!ofmt)
 		return "this FFmpeg build has no '" + _target.format + "' muxer";
 	_global_header = (ofmt->flags & AVFMT_GLOBALHEADER) != 0;
+	_klv = cfg.klv && _target.format == "mpegts";
+	_klv_waiting.clear();
 	EncoderConfig enc = cfg.encoder;
 	enc.global_header = _global_header;
 	// Opened on a thread of its own (COM apartment: see probe_encoders)
@@ -111,10 +116,16 @@ void Pipeline::stop() {
 		_mux_thread.join();
 	_encoder.close();
 	std::lock_guard<std::mutex> lock(_queue_mutex);
-	for (AVPacket *p : _queue)
-		av_packet_free(&p);
-	_queue.clear();
+	clear_queue();
 	_running = false;
+}
+
+void Pipeline::clear_queue() {
+	for (Queued &q : _queue) {
+		av_packet_free(&q.video);
+		av_packet_free(&q.klv);
+	}
+	_queue.clear();
 }
 
 bool Pipeline::set_bitrate(int64_t kbps) {
@@ -169,7 +180,30 @@ StreamStats Pipeline::stats() {
 	return s;
 }
 
+// The KLV packet of the frame with this pts (null: it has none).
+AVPacket *Pipeline::take_klv(int64_t pts) {
+	const auto it = _klv_waiting.find(pts);
+	if (it == _klv_waiting.end())
+		return nullptr;
+	const std::string klv = std::move(it->second);
+	_klv_waiting.erase(it);
+	AVPacket *p = av_packet_alloc();
+	if (!p || av_new_packet(p, int(klv.size())) < 0) {
+		av_packet_free(&p);
+		return nullptr;
+	}
+	std::memcpy(p->data, klv.data(), klv.size());
+	p->pts = p->dts = pts;
+	p->flags |= AV_PKT_FLAG_KEY;
+	return p;
+}
+
 void Pipeline::enqueue(AVPacket *packet) {
+	AVPacket *klv = take_klv(packet->pts);
+	struct Guard { // what is not queued is freed
+		AVPacket **p;
+		~Guard() { av_packet_free(p); }
+	} guard{&klv};
 	const bool key = (packet->flags & AV_PKT_FLAG_KEY) != 0;
 	std::lock_guard<std::mutex> lock(_queue_mutex);
 	if (!_connected.load()) {
@@ -182,9 +216,7 @@ void Pipeline::enqueue(AVPacket *packet) {
 		std::lock_guard<std::mutex> s(_stats_mutex);
 		_stats.dropped_packets += _queue.size();
 		_stats.dropped_frames += _queue.size();
-		for (AVPacket *p : _queue)
-			av_packet_free(&p);
-		_queue.clear();
+		clear_queue();
 		_drop_until_key = true;
 		_want_key = true;
 	}
@@ -195,7 +227,8 @@ void Pipeline::enqueue(AVPacket *packet) {
 		}
 		_drop_until_key = false;
 	}
-	_queue.push_back(av_packet_clone(packet));
+	_queue.push_back({av_packet_clone(packet), klv});
+	klv = nullptr;
 	_queue_cv.notify_one();
 }
 
@@ -223,6 +256,11 @@ void Pipeline::encoder_loop() {
 		if (pts <= _last_pts)
 			pts = _last_pts + 1;
 		_last_pts = pts;
+		if (_klv && !f.klv.empty() && f.klv.size() <= kMaxKlv) {
+			_klv_waiting[pts] = f.klv;
+			if (_klv_waiting.size() > 256) // frames the encoder swallowed
+				_klv_waiting.erase(_klv_waiting.begin());
+		}
 		const int64_t t0 = now_us();
 		const std::string err = _encoder.encode(f, pts, sink);
 		const int64_t t1 = now_us();
@@ -263,6 +301,16 @@ void Pipeline::mux_loop() {
 		_encoder.fill_parameters(st->codecpar);
 		st->time_base = AVRational{1, Encoder::kTimeBase};
 		st->avg_frame_rate = AVRational{_cfg.encoder.fps, 1};
+		AVStream *klv_st = nullptr;
+		if (_klv) {
+			klv_st = avformat_new_stream(oc, nullptr);
+			klv_st->codecpar->codec_type = AVMEDIA_TYPE_DATA;
+			klv_st->codecpar->codec_id = AV_CODEC_ID_SMPTE_KLV;
+			// Every packet has its frame's time stamp either way. The synchronous kind would need the metadata descriptors
+			// of MISB ST 1402 in the program map, which FFmpeg 8.1 does not write: GStreamer then does not see the stream
+			klv_st->codecpar->profile = AV_PROFILE_KLVA_ASYNC;
+			klv_st->time_base = AVRational{1, Encoder::kTimeBase};
+		}
 		AVDictionary *opts = nullptr;
 		if (_target.format == "rtsp" && !_cfg.output_options.count("rtsp_transport"))
 			av_dict_set(&opts, "rtsp_transport", "tcp", 0);
@@ -322,13 +370,15 @@ void Pipeline::mux_loop() {
 		bool broken = false;
 		while (true) {
 			AVPacket *p = nullptr;
+			AVPacket *k = nullptr;
 			{
 				std::unique_lock<std::mutex> lock(_queue_mutex);
 				_queue_cv.wait_for(lock, std::chrono::milliseconds(50), [&] {
 					return !_queue.empty() || _encoder_done.load() || _abort_io.load();
 				});
 				if (!_queue.empty()) {
-					p = _queue.front();
+					p = _queue.front().video;
+					k = _queue.front().klv;
 					_queue.pop_front();
 				} else if (_encoder_done.load() || _abort_io.load()) {
 					break;
@@ -338,8 +388,18 @@ void Pipeline::mux_loop() {
 				continue;
 			p->stream_index = 0;
 			av_packet_rescale_ts(p, AVRational{1, Encoder::kTimeBase}, st->time_base);
-			const int size = p->size;
-			err = av_interleaved_write_frame(oc, p);
+			int size = p->size;
+			if (k) {
+				// The frame's KLV first, so that a receiver has it when the picture is complete
+				size += k->size;
+				k->stream_index = klv_st->index;
+				av_packet_rescale_ts(k, AVRational{1, Encoder::kTimeBase}, klv_st->time_base);
+				err = av_write_frame(oc, k);
+				av_packet_free(&k);
+			}
+			// With two streams, the interleaving queue would hold each frame until the next one
+			if (err >= 0)
+				err = klv_st ? av_write_frame(oc, p) : av_interleaved_write_frame(oc, p);
 			av_packet_free(&p);
 			if (err < 0) {
 				broken = true;
@@ -354,9 +414,7 @@ void Pipeline::mux_loop() {
 		{
 			std::lock_guard<std::mutex> lock(_queue_mutex);
 			_connected = false;
-			for (AVPacket *q : _queue)
-				av_packet_free(&q);
-			_queue.clear();
+			clear_queue();
 		}
 		if (!broken)
 			av_write_trailer(oc);

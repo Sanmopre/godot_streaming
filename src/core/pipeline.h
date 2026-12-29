@@ -25,6 +25,7 @@ struct StreamConfig {
 	std::map<std::string, std::string> output_options; // protocol / muxer AVOptions (e.g. rtsp_transport)
 	std::string sdp_path;                      // rtp: where to write the SDP ("" = none, see Pipeline::sdp)
 	double reconnect_max_s = 8.0;              // backoff cap for outputs that call out
+	bool klv = false;                          // MPEG-TS: a KLV data stream next to the video, from Frame::klv
 	double queue_seconds = 1.0;                // packet queue bound (beyond it: drop until the next keyframe)
 };
 
@@ -69,6 +70,7 @@ public:
 	const std::string &encoder_name() const { return _encoder_name; }
 	bool encoder_hardware() const { return _encoder_hardware; }
 	bool supports_metadata() const { return _supports_sei; }
+	bool klv() const { return _klv; } // the output has a KLV stream
 	bool full_range() const { return _full_range; }
 	const OutputTarget &target() const { return _target; }
 
@@ -85,6 +87,7 @@ private:
 	void mux_loop();
 	void push_event(StreamEvent::Type type, const std::string &message);
 	void enqueue(AVPacket *packet);
+	AVPacket *take_klv(int64_t pts);
 
 	StreamConfig _cfg;
 	OutputTarget _target;
@@ -97,6 +100,7 @@ private:
 	bool _supports_sei = false;
 	bool _full_range = false;
 	bool _global_header = false;
+	bool _klv = false;
 
 	std::thread _enc_thread, _mux_thread;
 	std::atomic<bool> _running{false};
@@ -111,7 +115,12 @@ private:
 	// Packets: encoder thread -> mux thread
 	std::mutex _queue_mutex;
 	std::condition_variable _queue_cv;
-	std::deque<AVPacket *> _queue;
+	struct Queued {
+		AVPacket *video;
+		AVPacket *klv; // of the same frame, or null
+	};
+	void clear_queue(); // under _queue_mutex
+	std::deque<Queued> _queue;
 	bool _drop_until_key = true; // under _queue_mutex: a new connection starts at a keyframe
 
 	std::mutex _stats_mutex;
@@ -120,6 +129,7 @@ private:
 	int64_t _last_pts = -1;
 	std::deque<std::pair<int64_t, uint64_t>> _sent_window; // (time us, bytes) of the last second
 	std::deque<int64_t> _encoded_window;
+	std::map<int64_t, std::string> _klv_waiting; // by pts, for the frames inside the encoder (encoder thread)
 
 	std::mutex _event_mutex;
 	std::deque<StreamEvent> _events;

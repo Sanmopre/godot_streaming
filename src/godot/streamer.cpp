@@ -312,6 +312,18 @@ Dictionary Streamer::inspect(const String &url, int max_frames, double timeout_s
 	}
 	d["metadata"] = meta;
 	d["metadata_frames"] = meta_frames;
+	TypedArray<PackedByteArray> klv;
+	PackedInt64Array klv_frames;
+	for (size_t i = 0; i < r.klv.size(); i++) {
+		PackedByteArray b;
+		b.resize(int64_t(r.klv[i].size()));
+		std::memcpy(b.ptrw(), r.klv[i].data(), r.klv[i].size());
+		klv.push_back(b);
+		klv_frames.push_back(r.klv_frame[i]);
+	}
+	d["klv_stream"] = r.klv_stream;
+	d["klv"] = klv;
+	d["klv_frames"] = klv_frames;
 	if (!r.image_rgb.empty()) {
 		PackedByteArray px;
 		px.resize(int64_t(r.image_rgb.size()));
@@ -359,6 +371,7 @@ Error Streamer::_start(StreamOutput *s) {
 	}
 
 	gs::StreamConfig cfg = st->to_config(s->_size.x, s->_size.y);
+	cfg.klv = s->_klv_provider.is_valid();
 	// NVENC: GeForce cards take a limited number of sessions; past it, the next encoder
 	int nvenc = 0;
 	for (const auto &o : _streams)
@@ -590,6 +603,13 @@ std::string Streamer::_metadata_for(StreamOutput *s, uint64_t frame_id) {
 	return {};
 }
 
+PackedByteArray Streamer::_klv_for(StreamOutput *s, uint64_t frame_id) {
+	if (!s->_pipeline->klv() || !s->_klv_provider.is_valid())
+		return PackedByteArray();
+	const Variant v = s->_klv_provider.call(int64_t(frame_id));
+	return v.get_type() == Variant::PACKED_BYTE_ARRAY ? PackedByteArray(v) : PackedByteArray();
+}
+
 uint64_t Streamer::gpu_dropped(int id) {
 	std::lock_guard<std::mutex> lock(_gpu_mutex);
 	auto it = _gpu.find(id);
@@ -607,9 +627,10 @@ void Streamer::_capture(StreamOutput *s, int64_t now) {
 	while (!s->_capture_times.empty() && now - s->_capture_times.front() > 1000000)
 		s->_capture_times.erase(s->_capture_times.begin());
 	const std::string meta = _metadata_for(s, frame_id);
+	const PackedByteArray klv = _klv_for(s, frame_id);
 	RenderingServer *rs = RenderingServer::get_singleton();
 	if (rs->get_rendering_device() == nullptr) {
-		_capture_cpu(s, tex, now, frame_id, false, meta);
+		_capture_cpu(s, tex, now, frame_id, false, meta, klv);
 		return;
 	}
 	const RID rd_tex = rs->texture_get_rd_texture(tex->get_rid());
@@ -621,11 +642,11 @@ void Streamer::_capture(StreamOutput *s, int64_t now) {
 	meta_bytes.resize(int64_t(meta.size()));
 	if (!meta.empty())
 		std::memcpy(meta_bytes.ptrw(), meta.data(), meta.size());
-	rs->call_on_render_thread(callable_mp(this, &Streamer::_rt_capture).bind(s->_id, rd_tex, now, int64_t(frame_id), false, meta_bytes));
+	rs->call_on_render_thread(callable_mp(this, &Streamer::_rt_capture).bind(s->_id, rd_tex, now, int64_t(frame_id), false, meta_bytes, klv));
 }
 
 // Compatibility renderer (no RenderingDevice): a synchronous read of the texture, converted by the encoder thread.
-void Streamer::_capture_cpu(StreamOutput *s, const Ref<Texture2D> &tex, int64_t now, uint64_t frame_id, bool key, const std::string &meta) {
+void Streamer::_capture_cpu(StreamOutput *s, const Ref<Texture2D> &tex, int64_t now, uint64_t frame_id, bool key, const std::string &meta, const PackedByteArray &klv) {
 	if (DisplayServer::get_singleton()->get_name() == "headless") {
 		s->_frames_skipped++; // the dummy renderer has no pixels
 		return;
@@ -655,6 +676,7 @@ void Streamer::_capture_cpu(StreamOutput *s, const Ref<Texture2D> &tex, int64_t 
 	f.frame_id = frame_id;
 	f.keyframe = key;
 	f.metadata = meta;
+	f.klv.assign(reinterpret_cast<const char *>(klv.ptr()), size_t(klv.size()));
 	ring.end_write(slot);
 }
 
@@ -687,7 +709,7 @@ bool Streamer::_rt_ensure_pipeline(RenderingDevice *rd) {
 	return _pipeline_rid.is_valid();
 }
 
-void Streamer::_rt_capture(int id, RID texture, int64_t capture_us, int64_t frame_id, bool key, const PackedByteArray &metadata) {
+void Streamer::_rt_capture(int id, RID texture, int64_t capture_us, int64_t frame_id, bool key, const PackedByteArray &metadata, const PackedByteArray &klv) {
 	RenderingDevice *rd = RenderingServer::get_singleton()->get_rendering_device();
 	if (rd == nullptr || !_rt_ensure_pipeline(rd))
 		return;
@@ -764,6 +786,7 @@ void Streamer::_rt_capture(int id, RID texture, int64_t capture_us, int64_t fram
 	g->pending[index].frame_id = uint64_t(frame_id);
 	g->pending[index].keyframe = key;
 	g->pending[index].metadata.assign(reinterpret_cast<const char *>(metadata.ptr()), size_t(metadata.size()));
+	g->pending[index].klv.assign(reinterpret_cast<const char *>(klv.ptr()), size_t(klv.size()));
 	const Error err = rd->buffer_get_data_async(g->buffers[index], callable_mp(this, &Streamer::_rt_readback).bind(id, index), 0, g->buffer_size);
 	if (err != OK)
 		g->busy[index] = false;
@@ -797,6 +820,7 @@ void Streamer::_rt_readback(const PackedByteArray &data, int id, int index) {
 	f.frame_id = g->pending[index].frame_id;
 	f.keyframe = g->pending[index].keyframe;
 	f.metadata = g->pending[index].metadata;
+	f.klv = g->pending[index].klv;
 	ring.end_write(slot);
 }
 

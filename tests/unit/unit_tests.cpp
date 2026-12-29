@@ -114,6 +114,8 @@ static void feed(Pipeline &pipe, int count, int fps, int r, int g, int b, bool m
 			f.capture_us = now_us();
 			f.frame_id = uint64_t(i);
 			f.metadata = metadata ? "frame=" + std::to_string(i) : "";
+			// Of every length around a TS packet's
+			f.klv = metadata ? "klv" + std::to_string(i) + ":" + std::string(size_t(100 + i * 5), char('a' + i % 26)) : "";
 			pipe.ring().end_write(slot);
 		}
 		const int64_t next = t0 + int64_t(i + 1) * 1000000 / fps;
@@ -286,6 +288,7 @@ static void test_file(const std::vector<EncoderInfo> &working, Codec codec, cons
 	cfg.encoder.height = 360;
 	cfg.encoder.fps = 30;
 	cfg.encoder.gop_seconds = 1.0;
+	cfg.klv = true;
 	const std::string err = pipe.start(cfg, working);
 	CHECK(err.empty(), "starts (%s, %s input)%s%s", pipe.encoder_name().c_str(), pipe.input_layout() == PixelLayout::NV12 ? "NV12" : "I420",
 			err.empty() ? "" : ": ", err.c_str());
@@ -318,6 +321,18 @@ static void test_file(const std::vector<EncoderInfo> &working, Codec codec, cons
 				r.metadata.empty() ? "" : r.metadata[0].c_str());
 	} else {
 		std::printf("       (no SEI metadata with %s)\n", pipe.encoder_name().c_str());
+	}
+	CHECK(pipe.klv() == (ext == ".ts") && r.klv_stream == pipe.klv(), "KLV stream only in MPEG-TS (%d)", int(r.klv_stream));
+	if (pipe.klv()) {
+		// Whole and unchanged, each with the time stamp of its own frame
+		size_t good = 0, paired = 0;
+		for (size_t i = 0; i < r.klv.size(); i++) {
+			const int n = std::atoi(r.klv[i].c_str() + 3);
+			good += r.klv[i] == "klv" + std::to_string(n) + ":" + std::string(size_t(100 + n * 5), char('a' + n % 26));
+			paired += r.klv_frame[i] == int64_t(i);
+		}
+		CHECK(int(r.klv.size()) == r.frames && good == r.klv.size() && paired == r.klv.size(),
+				"a KLV packet per frame (%zu of %d; %zu unchanged, %zu with their frame's time)", r.klv.size(), r.frames, good, paired);
 	}
 	std::filesystem::remove(path);
 }

@@ -54,7 +54,7 @@
 		<method name="get_stats">
 			<return type="Dictionary" />
 			<description>
-				[code]running, paused, url, width, height, encoder_name, hardware, fps_captured, fps_encoded, frames_captured, frames_encoded, dropped_frames, dropped_packets, encode_ms_avg, bitrate_kbps_actual, bitrate_kbps_target, queue_depth, connected, reconnects, bytes_sent, uptime_s, gpu_capture, metadata_supported, error, encoder_notes[/code].
+				[code]running, paused, url, width, height, encoder_name, hardware, fps_captured, fps_encoded, frames_captured, frames_encoded, dropped_frames, dropped_packets, encode_ms_avg, bitrate_kbps_actual, bitrate_kbps_target, queue_depth, connected, reconnects, bytes_sent, uptime_s, gpu_capture, metadata_supported, klv, error, encoder_notes[/code].
 			</description>
 		</method>
 		<method name="get_url">
@@ -114,6 +114,9 @@
 		</method>
 	</methods>
 	<members>
+		<member name="frame_klv_provider" type="Callable" setter="set_frame_klv_provider" getter="get_frame_klv_provider" default="Callable()">
+			Called with the capture number of each frame on the main thread; returns a [PackedByteArray]: a KLV packet (SMPTE 336M, e.g. a MISB ST 0601 local set) for that frame, or an empty one. When it is set before [method StreamOutput.start] and the container is MPEG-TS (SRT, UDP, TCP, [code].ts[/code]), the packets go out as a KLV stream next to the video (MISB ST 1402, the asynchronous kind), each with its frame's time stamp, whatever the encoder. Other containers go without it (see [code]klv[/code] in the stats).
+		</member>
 		<member name="frame_metadata_provider" type="Callable" setter="set_frame_metadata_provider" getter="get_frame_metadata_provider" default="Callable()">
 			Called with the capture number of each frame on the main thread; returns a [String], [PackedByteArray] or [Dictionary] (sent as JSON) that goes into that frame as an SEI "user data unregistered" message (UUID "godot_streaming1"): simulation time, camera pose... Encoders that write it: NVENC, libx264, libx265 (see [code]metadata_supported[/code] in the stats).
 		</member>

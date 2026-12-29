@@ -40,8 +40,11 @@ It is generic: it knows nothing about any one game or simulator. It was written 
 - **Attaches per-frame metadata.** A callback returns bytes, a string or a dictionary for each frame; it goes
   into the video as an H.264/HEVC SEI "user data unregistered" message (sim time, camera pose...). NVENC, x264
   and x265 write it.
+- **Carries KLV.** `frame_klv_provider` returns a KLV packet (SMPTE 336M, such as a MISB ST 0601 local set) for each
+  frame. In MPEG-TS (SRT, UDP, TCP, `.ts`) it goes out as a KLV stream next to the video (MISB ST 1402, the asynchronous
+  kind) with the frame's time stamp, with every encoder. The plugin does not look inside the packets.
 - **Reads streams back.** `Streamer.inspect(url)` decodes a recording or a live stream: codec, size, frames,
-  keyframes, fps, the SEI metadata, and a frame as an `Image`. It's for tests, tools and health checks.
+  keyframes, fps, the SEI metadata, the KLV packets, and a frame as an `Image`. It's for tests, tools and health checks.
 - **Limits NVENC sessions.** It counts NVENC sessions (GeForce cards allow few) and moves to the next encoder
   past the limit, with a `warning` signal.
 - **Comes with editor and debugging tools.** A **Streams** bottom panel (encoders, running streams), class
@@ -148,14 +151,14 @@ The full reference is in the editor's Help (`Streamer`, `StreamSettings`, `Strea
   `msaa_3d`, `screen_space_aa`, `use_taa`, `environment_override`, `copy_camera_effects`.
 - **StreamOutput**: `start()`, `stop()`, `pause()`, `resume()`, `request_keyframe()`, `set_bitrate(kbps)`,
   `is_running()`, `get_stats()`, `get_source_viewport()`, `get_encoder_name()`, `get_output_size()`,
-  `get_sdp()`, `frame_metadata_provider`. Signals: `started`, `stopped`, `error(message)`,
+  `get_sdp()`, `frame_metadata_provider`, `frame_klv_provider`. Signals: `started`, `stopped`, `error(message)`,
   `warning(message)`, `client_connected(url)`, `client_disconnected(url)`.
 - **StreamSource** (Node): `source`, `settings`, `autostart`, `start()`, `stop()`, `get_output()`.
 
 `get_stats()` returns: `fps_captured`, `fps_encoded`, `frames_captured`, `frames_encoded`, `dropped_frames`,
 `dropped_packets`, `encode_ms_avg`, `bitrate_kbps_actual`, `bitrate_kbps_target`, `queue_depth`,
 `encoder_name`, `hardware`, `connected`, `reconnects`, `bytes_sent`, `uptime_s`, `gpu_capture`,
-`metadata_supported`, `error`, `encoder_notes`.
+`metadata_supported`, `klv`, `error`, `encoder_notes`.
 
 ## Performance
 

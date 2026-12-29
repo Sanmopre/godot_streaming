@@ -3,6 +3,7 @@
 #include "encoder.h"
 #include "pipeline.h"
 
+#include <algorithm>
 #include <cstring>
 
 extern "C" {
@@ -105,6 +106,7 @@ InspectResult inspect(const std::string &url_in, int max_frames, double timeout_
 		sws_scale(sws, f->data, f->linesize, 0, f->height, dst, lines);
 		sws_freeContext(sws);
 	};
+	std::vector<int64_t> frame_us; // time stamps of the decoded frames
 	auto take = [&](AVFrame *f) {
 		const int index = r.frames;
 		r.frames++;
@@ -120,6 +122,7 @@ InspectResult inspect(const std::string &url_in, int max_frames, double timeout_
 				first_pts = ts;
 			last_pts = ts;
 		}
+		frame_us.push_back(ts == AV_NOPTS_VALUE ? INT64_MAX : av_rescale_q(ts, st->time_base, AVRational{1, 1000000}));
 		for (int i = 0; i < f->nb_side_data; i++) {
 			const AVFrameSideData *sd = f->side_data[i];
 			if (sd->type == AV_FRAME_DATA_SEI_UNREGISTERED && sd->size >= 16 && std::memcmp(sd->data, kSeiUuid, 16) == 0) {
@@ -130,6 +133,13 @@ InspectResult inspect(const std::string &url_in, int max_frames, double timeout_
 		if (image_frame < 0 || image_frame == index)
 			keep_image(f);
 	};
+	int klv_index = -1;
+	for (unsigned i = 0; i < ic->nb_streams; i++)
+		if (ic->streams[i]->codecpar->codec_id == AV_CODEC_ID_SMPTE_KLV)
+			klv_index = int(i);
+	r.klv_stream = klv_index >= 0;
+	std::vector<int64_t> klv_us;
+	const AVRational micro{1, 1000000};
 	bool done = false;
 	while (!done && r.frames < max_frames) {
 		err = av_read_frame(ic, pkt);
@@ -138,6 +148,10 @@ InspectResult inspect(const std::string &url_in, int max_frames, double timeout_
 			while (avcodec_receive_frame(dc, frame) == 0 && r.frames < max_frames)
 				take(frame);
 			break;
+		}
+		if (pkt->stream_index == klv_index && pkt->size > 0) {
+			r.klv.emplace_back(reinterpret_cast<const char *>(pkt->data), size_t(pkt->size));
+			klv_us.push_back(pkt->pts == AV_NOPTS_VALUE ? INT64_MIN : av_rescale_q(pkt->pts, ic->streams[klv_index]->time_base, micro));
 		}
 		if (pkt->stream_index == vs && avcodec_send_packet(dc, pkt) >= 0) {
 			while (avcodec_receive_frame(dc, frame) == 0) {
@@ -154,6 +168,10 @@ InspectResult inspect(const std::string &url_in, int max_frames, double timeout_
 		r.duration_s = double(last_pts - first_pts) * av_q2d(st->time_base);
 		if (r.frames > 1 && r.duration_s > 0)
 			r.fps = double(r.frames - 1) / r.duration_s;
+	}
+	for (const int64_t t : klv_us) {
+		const auto it = std::find(frame_us.begin(), frame_us.end(), t);
+		r.klv_frame.push_back(it == frame_us.end() ? -1 : int64_t(it - frame_us.begin()));
 	}
 	if (r.frames == 0 && r.error.empty())
 		r.error = err < 0 && err != AVERROR_EOF ? "no frame decoded: " + av_error(err) : "no frame decoded";
