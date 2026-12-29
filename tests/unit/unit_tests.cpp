@@ -124,6 +124,12 @@ static void feed(Pipeline &pipe, int count, int fps, int r, int g, int b, bool m
 	}
 }
 
+// Until the file is open: frames before that are not recorded, and it can take a slow machine a while.
+static void wait_connected(Pipeline &pipe) {
+	for (int i = 0; i < 1000 && !pipe.stats().connected; i++)
+		std::this_thread::sleep_for(std::chrono::milliseconds(5));
+}
+
 static void drain_events(Pipeline &pipe, std::vector<StreamEvent> &events) {
 	StreamEvent e;
 	while (pipe.poll_event(e)) {
@@ -294,7 +300,7 @@ static void test_file(const std::vector<EncoderInfo> &working, Codec codec, cons
 			err.empty() ? "" : ": ", err.c_str());
 	if (!err.empty())
 		return;
-	std::this_thread::sleep_for(std::chrono::milliseconds(100)); // the file opens
+	wait_connected(pipe);
 	feed(pipe, 30, 30, 255, 0, 0, true);  // red, then
 	feed(pipe, 30, 30, 0, 0, 255, true);  // blue
 	pipe.request_keyframe();
@@ -425,7 +431,7 @@ static void test_runtime(const std::vector<EncoderInfo> &working) {
 	cfg.encoder.fps = 30;
 	cfg.encoder.gop_seconds = 10.0;
 	CHECK(pipe.start(cfg, working).empty(), "starts (%s)", pipe.encoder_name().c_str());
-	std::this_thread::sleep_for(std::chrono::milliseconds(100));
+	wait_connected(pipe);
 	feed(pipe, 20, 30, 128, 128, 128, false);
 	const bool bitrate_ok = pipe.set_bitrate(500);
 	pipe.request_keyframe();
@@ -441,7 +447,7 @@ static void test_runtime(const std::vector<EncoderInfo> &working) {
 	CHECK(bitrate_ok && st.bitrate_kbps_target == 500, "bitrate changed at run time (target %lld kbps)", (long long)st.bitrate_kbps_target);
 	CHECK(paused <= 1, "paused: no frames encoded (%llu)", (unsigned long long)paused);
 	const InspectResult r = inspect(path, 1000, 10.0, -1);
-	CHECK(r.keyframes >= 2 && r.frames >= 45, "forced keyframe inside a 10 s GOP (%d keyframes, %d frames)", r.keyframes, r.frames);
+	CHECK(r.keyframes >= 2 && r.frames >= 45, "forced keyframe inside a 10 s GOP (%d keyframes, %d frames, %llu dropped)", r.keyframes, r.frames, (unsigned long long)(st.dropped_frames + st.dropped_packets));
 	std::filesystem::remove(path);
 }
 
