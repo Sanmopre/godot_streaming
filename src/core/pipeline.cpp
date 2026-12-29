@@ -308,6 +308,7 @@ void Pipeline::mux_loop() {
 			klv_st->codecpar->codec_id = AV_CODEC_ID_SMPTE_KLV;
 			// Every packet has its frame's time stamp either way. The synchronous kind would need the metadata descriptors
 			// of MISB ST 1402 in the program map, which FFmpeg 8.1 does not write: GStreamer then does not see the stream
+			// FFmpeg gives the packets stream id 0xFC. With ST 1402's 0xBD it would leave out their time stamps
 			klv_st->codecpar->profile = AV_PROFILE_KLVA_ASYNC;
 			klv_st->time_base = AVRational{1, Encoder::kTimeBase};
 		}
